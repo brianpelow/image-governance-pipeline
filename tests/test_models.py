@@ -1,6 +1,6 @@
-"""Tests for Orbit data models."""
+"""Tests for the data models."""
 
-from orbit.models.service import (
+from imagegov.models.service import (
     OnboardingStatus,
     ServiceRegistration,
     ValidationResult,
@@ -18,12 +18,12 @@ def test_service_registration_defaults() -> None:
     assert svc.security_scanning_enabled is False
 
 
-def test_service_is_not_orbit_ready_without_id() -> None:
+def test_service_is_not_ready_without_id() -> None:
     svc = ServiceRegistration(service_name="test", owner="team@example.com", repo_url="org/test")
-    assert svc.is_orbit_ready is False
+    assert svc.is_ready is False
 
 
-def test_service_is_orbit_ready() -> None:
+def test_service_is_ready() -> None:
     svc = ServiceRegistration(
         service_name="test",
         owner="team@example.com",
@@ -32,7 +32,7 @@ def test_service_is_orbit_ready() -> None:
         security_scanning_enabled=True,
         observability_enabled=True,
     )
-    assert svc.is_orbit_ready is True
+    assert svc.is_ready is True
 
 
 def test_validation_result_can_build_true() -> None:

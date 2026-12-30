@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import UTC, datetime
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from orbit.models.service import (
+from imagegov.models.service import (
     ImageRegistration,
     OnboardingStatus,
     ServiceRegistration,
@@ -16,7 +17,7 @@ from orbit.models.service import (
 )
 
 app = FastAPI(
-    title="Orbit Service Registry",
+    title="Service Registry",
     description="Authoritative source for service ownership, SLOs, and dependencies",
     version="0.1.0",
 )
@@ -26,6 +27,12 @@ app = FastAPI(
 _services: dict[str, ServiceRegistration] = {}
 _slos: dict[str, list[SLODefinition]] = {}
 _images: dict[str, list[ImageRegistration]] = {}
+
+
+def _repo_path(url: str) -> str:
+    """Reduce a repository URL to org/repo, so "org/api" cannot match "org/api-gateway"."""
+    path = url.lower().rstrip("/").removesuffix(".git").replace(":", "/")
+    return "/".join(path.split("/")[-2:])
 
 
 class HealthResponse(BaseModel):
@@ -41,9 +48,11 @@ def health() -> HealthResponse:
 
 @app.post("/api/services", status_code=201)
 def register_service(registration: ServiceRegistration) -> ServiceRegistration:
-    """Register a new service in the control plane."""
+    """Register a new service."""
     if not registration.service_id:
         registration.service_id = f"SVC-{str(uuid.uuid4())[:8].upper()}"
+    if registration.service_id in _services:
+        raise HTTPException(status_code=409, detail="Service ID is already registered")
     _services[registration.service_id] = registration
     _slos[registration.service_id] = []
     _images[registration.service_id] = []
@@ -61,7 +70,7 @@ def get_service(service_id: str) -> ServiceRegistration:
 def get_service_by_repo(org: str, repo: str) -> ServiceRegistration:
     repo_url = f"{org}/{repo}"
     for svc in _services.values():
-        if repo_url in svc.repo_url:
+        if _repo_path(svc.repo_url) == repo_url.lower():
             return svc
     raise HTTPException(status_code=404, detail=f"No service registered for repo: {repo_url}")
 
@@ -112,4 +121,9 @@ def get_onboarding_status(service_name: str) -> OnboardingStatus:
 def run() -> None:
     import uvicorn
 
-    uvicorn.run("orbit.registry.api:app", host="0.0.0.0", port=8001, reload=False)
+    host = os.environ.get("IMAGEGOV_HOST", "127.0.0.1")
+    uvicorn.run("imagegov.registry.api:app", host=host, port=8001, reload=False)
+
+
+if __name__ == "__main__":
+    run()

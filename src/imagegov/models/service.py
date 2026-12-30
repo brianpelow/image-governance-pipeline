@@ -6,11 +6,11 @@ from pydantic import BaseModel, Field
 
 
 class ServiceRegistration(BaseModel):
-    """A service registered in the Orbit Service Registry."""
+    """A service registered in the Service Registry."""
 
     service_id: str = ""
     service_name: str
-    owner: str = Field(..., description="Team distribution list email")
+    owner: str = Field(..., description="Team email address")
     repo_url: str = Field(..., description="GitLab repository URL")
     tier: int = Field(1, description="1=revenue-critical, 2=important, 3=standard")
     security_scanning_enabled: bool = False
@@ -19,7 +19,7 @@ class ServiceRegistration(BaseModel):
     description: str = ""
 
     @property
-    def is_orbit_ready(self) -> bool:
+    def is_ready(self) -> bool:
         return bool(
             self.service_id and self.security_scanning_enabled and self.observability_enabled
         )

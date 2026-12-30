@@ -1,4 +1,4 @@
-"""Orbit CLI — control plane operations and service team onboarding."""
+"""imagegov CLI: validate builds and onboard service teams."""
 
 from __future__ import annotations
 
@@ -9,23 +9,29 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from orbit.core.config import OrbitConfig
-from orbit.models.service import ServiceRegistration
-from orbit.registry.client import ServiceRegistryClient
-from orbit.validator.pipeline import PipelineValidator
+from imagegov.core.config import PipelineConfig
+from imagegov.models.service import ServiceRegistration
+from imagegov.registry.client import RegistryError, ServiceRegistryClient
+from imagegov.validator.pipeline import PipelineValidator
 
-app = typer.Typer(name="orbit", help="Production Services Control Plane CLI.")
+app = typer.Typer(
+    name="imagegov",
+    help="Image governance pipeline CLI.",
+    pretty_exceptions_show_locals=False,
+)
 console = Console()
 
 
 @app.command("validate")
 def validate(
     repo: str = typer.Option(..., "--repo", "-r", help="GitLab repo path (org/repo)"),
-    dockerfile: str = typer.Option("", "--dockerfile", "-d", help="Path to Dockerfile"),
+    dockerfile: str = typer.Option("Dockerfile", "--dockerfile", "-d", help="Path to Dockerfile"),
+    sample: bool = typer.Option(False, "--sample", help="Use sample data, no servers needed"),
     output_json: bool = typer.Option(False, "--json"),
 ) -> None:
-    """Run Step 2 validation — check if a repo can build through Orbit."""
-    config = OrbitConfig.from_env()
+    """Run Step 2 validation — check if a repo can build through the pipeline."""
+    config = PipelineConfig.from_env()
+    config.sample_mode = config.sample_mode or sample
     validator = PipelineValidator(config)
 
     df_content = ""
@@ -33,14 +39,16 @@ def validate(
         from pathlib import Path
 
         df_path = Path(dockerfile)
-        if df_path.exists():
-            df_content = df_path.read_text(errors="ignore")
+        if not df_path.is_file():
+            console.print(f"[red]Dockerfile not found: {dockerfile}[/red]")
+            raise typer.Exit(2)
+        df_content = df_path.read_text(errors="ignore")
 
     result = validator.validate(repo, df_content)
 
     if output_json:
         print(json.dumps(result.model_dump(), indent=2))
-        return
+        raise typer.Exit(0 if result.can_build else 1)
 
     if result.can_build:
         console.print(
@@ -48,7 +56,7 @@ def validate(
                 f"[green]PASSED[/green] — Service: {result.service_id}\n"
                 f"Repository: {result.repo_url}\n"
                 f"Build is authorized to proceed.",
-                title="Orbit Validation",
+                title="Validation",
                 border_style="green",
             )
         )
@@ -58,7 +66,7 @@ def validate(
         console.print(
             Panel.fit(
                 f"[red]FAILED[/red] — Build blocked\n\n{failure_text}",
-                title="Orbit Validation",
+                title="Validation",
                 border_style="red",
             )
         )
@@ -69,8 +77,8 @@ def validate(
 def status(
     service: str = typer.Option(..., "--service", "-s", help="Service name or ID"),
 ) -> None:
-    """Show current status of a service in the control plane."""
-    config = OrbitConfig.from_env()
+    """Show current status of a service."""
+    config = PipelineConfig.from_env()
     client = ServiceRegistryClient(config)
     onboarding = client.get_onboarding_status(service)
 
@@ -78,7 +86,7 @@ def status(
     console.print(
         Panel.fit(
             f"Service: [cyan]{onboarding.service_name}[/cyan]\n"
-            f"Orbit ready: [{color}]{onboarding.is_complete}[/{color}]\n"
+            f"Ready to build: [{color}]{onboarding.is_complete}[/{color}]\n"
             f"Completion: [{color}]{onboarding.completion_pct}%[/{color}]",
             title="Service Status",
             border_style="blue",
@@ -106,12 +114,12 @@ def status(
 @app.command("register")
 def register(
     name: str = typer.Option(..., "--name", "-n", help="Service name"),
-    owner: str = typer.Option(..., "--owner", "-o", help="Team DL email"),
+    owner: str = typer.Option(..., "--owner", "-o", help="Team email address"),
     repo: str = typer.Option(..., "--repo", "-r", help="GitLab repo URL"),
     tier: int = typer.Option(2, "--tier", "-t", help="1=critical, 2=important, 3=standard"),
 ) -> None:
-    """Register a service in the Orbit Service Registry."""
-    config = OrbitConfig.from_env()
+    """Register a service in the Service Registry."""
+    config = PipelineConfig.from_env()
     client = ServiceRegistryClient(config)
 
     registration = ServiceRegistration(
@@ -127,7 +135,7 @@ def register(
     console.print(f"  Owner: {result.owner}")
     console.print(f"  Tier: {result.tier}")
     console.print("\nNext steps:")
-    console.print(f"  orbit onboard --service {name}")
+    console.print(f"  imagegov onboard --service {name}")
 
 
 @app.command("onboard")
@@ -135,18 +143,18 @@ def onboard(
     service: str = typer.Option(..., "--service", "-s", help="Service name"),
 ) -> None:
     """Interactive onboarding guide — walk through all 5 prerequisites."""
-    config = OrbitConfig.from_env()
+    config = PipelineConfig.from_env()
     client = ServiceRegistryClient(config)
     status_data = client.get_onboarding_status(service)
 
-    console.print(f"\n[bold]Orbit Onboarding — {service}[/bold]\n")
+    console.print(f"\n[bold]Onboarding — {service}[/bold]\n")
     console.print(f"Progress: [cyan]{status_data.completion_pct}%[/cyan] complete\n")
 
     steps = [
         (
             status_data.registered,
             "Register service in Service Registry",
-            f"orbit register --name {service} --owner team@example.com --repo org/{service}",
+            f"imagegov register --name {service} --owner team@example.com --repo org/{service}",
         ),
         (
             status_data.slo_declared,
@@ -179,7 +187,7 @@ def onboard(
 
     if status_data.is_complete:
         console.print(
-            f"\n[green]✓ All prerequisites complete — {service} can build through Orbit.[/green]"
+            f"\n[green]✓ All prerequisites complete. {service} can build.[/green]"
         )
     else:
         remaining = 5 - sum(
@@ -193,12 +201,16 @@ def onboard(
         )
         console.print(
             f"\n[yellow]{remaining} prerequisite(s) remaining before {service} can build through "
-            "Orbit.[/yellow]"
+            "the pipeline.[/yellow]"
         )
 
 
 def main() -> None:
-    app()
+    try:
+        app()
+    except RegistryError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

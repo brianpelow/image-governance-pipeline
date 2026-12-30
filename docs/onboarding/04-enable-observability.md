@@ -1,4 +1,4 @@
-﻿# Prerequisite 4: Enable OpenTelemetry Observability
+# Prerequisite 4: Enable OpenTelemetry Observability
 
 **Time required**: 3-5 days
 **Validation**: Metrics and traces visible in observability platform

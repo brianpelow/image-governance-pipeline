@@ -1,18 +1,18 @@
-"""Pipeline Validator — Step 2 of the Orbit control flow."""
+"""Pipeline Validator — Step 2 of the control flow."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from orbit.core.config import OrbitConfig
-from orbit.models.service import ValidationResult
-from orbit.policy.client import PolicyEngineClient
-from orbit.registry.client import ServiceRegistryClient
+from imagegov.core.config import PipelineConfig
+from imagegov.models.service import ValidationResult
+from imagegov.policy.client import PolicyEngineClient, PolicyEngineError
+from imagegov.registry.client import RegistryError, ServiceRegistryClient
 
 
 class PipelineValidator:
     """
-    Implements Step 2 (VALIDATE) of the 6-stage Orbit control flow.
+    Implements Step 2 (VALIDATE) of the 6-stage control flow.
 
     Makes three sequential checks before any build is permitted:
     1. Service is registered in Service Registry
@@ -20,7 +20,7 @@ class PipelineValidator:
     3. Policy Engine approves the build request
     """
 
-    def __init__(self, config: OrbitConfig) -> None:
+    def __init__(self, config: PipelineConfig) -> None:
         self.registry = ServiceRegistryClient(config)
         self.policy = PolicyEngineClient(config)
 
@@ -35,7 +35,11 @@ class PipelineValidator:
         )
 
         # API Call #1: Check if repo is registered
-        service = self.registry.get_service_by_repo(repo_url)
+        try:
+            service = self.registry.get_service_by_repo(repo_url)
+        except RegistryError as exc:
+            result.failures.append(str(exc))
+            return result
         if service is None:
             result.failures.append(
                 f"Repository '{repo_url}' is not registered in the Service Registry. "
@@ -49,16 +53,22 @@ class PipelineValidator:
         if not service.security_scanning_enabled:
             result.failures.append(
                 f"Service {service.service_id} does not have security scanning enabled. "
-                f"Enable SAST/secret scanning in your GitLab pipeline."
+                f"Enable SAST/secret scanning in your CI pipeline."
             )
             return result
 
-        # API Call #3: Policy Engine evaluation
-        if dockerfile:
+        # API call 2: Policy Engine evaluation
+        if not dockerfile.strip():
+            result.failures.append("No Dockerfile was provided, so build policy was not checked.")
+            return result
+        try:
             allowed, violations = self.policy.check_image_build(service.service_id, dockerfile)
-            if not allowed:
-                result.policy_violations.extend(violations)
-                return result
+        except PolicyEngineError as exc:
+            result.failures.append(str(exc))
+            return result
+        if not allowed:
+            result.policy_violations.extend(violations or ["Policy denied the build"])
+            return result
 
         result.passed = True
         return result
@@ -81,12 +91,16 @@ class PipelineValidator:
             checked_at=datetime.now(UTC).isoformat(),
         )
 
-        allowed, violations = self.policy.check_scan_results(
-            image_url, critical_cves, high_cves, secrets_found
-        )
+        try:
+            allowed, violations = self.policy.check_scan_results(
+                image_url, critical_cves, high_cves, secrets_found
+            )
+        except PolicyEngineError as exc:
+            result.failures.append(str(exc))
+            return result
 
         if not allowed:
-            result.policy_violations.extend(violations)
+            result.policy_violations.extend(violations or ["Policy denied the image"])
             return result
 
         result.passed = True
