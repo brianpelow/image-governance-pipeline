@@ -15,15 +15,18 @@ deny contains msg if {
 
 deny contains msg if {
 	some software in object.get(input, "software_manifest", [])
-	minimum := input.approved_software[software.name].min_version
-	not at_least(software.version, minimum)
-	msg := sprintf("%s %s is below the minimum %s", [software.name, software.version, minimum])
+	approved := input.approved_software[software.name]
+	version := object.get(software, "version", "(no version)")
+	minimum := object.get(approved, "min_version", "(no minimum set)")
+	not at_least(version, minimum)
+	msg := sprintf("%s %s is below the minimum %s", [software.name, version, minimum])
 }
 
 deny contains msg if {
 	some software in object.get(input, "software_manifest", [])
-	not input.approved_software[software.name]
-	msg := sprintf("%s is not approved software", [software.name])
+	name := object.get(software, "name", "(unnamed)")
+	not input.approved_software[name]
+	msg := sprintf("%s is not approved software", [name])
 }
 
 deny contains "The corporate root CA certificate is not installed" if {

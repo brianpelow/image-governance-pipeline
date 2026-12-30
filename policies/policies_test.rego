@@ -48,6 +48,14 @@ test_scan_denies_missing_results if {
 	not image_scan.allow with input as {}
 }
 
+test_scan_denies_partial_results if {
+	not image_scan.allow with input as {"vulnerability_scan": {"critical_cves": 0, "high_cves": 0}}
+	not image_scan.allow with input as {
+		"vulnerability_scan": {"critical_cves": 0},
+		"secret_scan": {"secrets_found": false},
+	}
+}
+
 test_scan_denies_critical if {
 	not image_scan.allow with input as {
 		"vulnerability_scan": {"critical_cves": 1, "high_cves": 0},
@@ -83,4 +91,13 @@ test_desktop_denies_missing_patch if {
 
 test_desktop_denies_empty_input if {
 	not desktop.allow with input as {}
+}
+
+test_desktop_denies_software_without_a_version if {
+	not desktop.allow with input as object.union(desktop_ok, {"software_manifest": [{"name": "browser"}]})
+}
+
+test_desktop_denies_unapproved_and_unnamed_software if {
+	not desktop.allow with input as object.union(desktop_ok, {"software_manifest": [{"name": "x", "version": "1.0.0"}]})
+	not desktop.allow with input as object.union(desktop_ok, {"software_manifest": [{"version": "1.0.0"}]})
 }
