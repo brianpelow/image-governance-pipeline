@@ -1,96 +1,77 @@
-﻿# orbit-platform
+# image-governance-pipeline
 
-> Production Services Control Plane — a 6-stage image build and deployment governance framework for regulated financial services.
+> A reference design for policy-gated image builds: a service registry, Open Policy Agent policies and a build validator that fail closed.
 
-![CI](https://github.com/brianpelow/orbit-platform/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/brianpelow/image-governance-pipeline/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.12+-green.svg)
 
 ## Overview
 
-Orbit is a production services control plane that enforces a universal 6-stage
-governance framework across all image build and deployment pipelines in a regulated
-financial services organization. Every artifact — container images, VM images,
-desktop images — passes through the same control framework regardless of type.
+Container images, VM images and desktop images are usually built by different tools with different controls. This repository puts them behind one six-stage flow, so an auditor can ask the same question of each and get the same kind of answer.
 
-Built for platform engineering teams operating under SOC 2, PCI-DSS, and financial
-services regulatory requirements where audit trails, policy enforcement, and
-deployment governance are non-negotiable.
+It is a generic reference built from public tools and public standards. It does not describe any organization's systems.
 
-## The 6-stage control flow
+## The six stages
 
 ```
-1. TRIGGER     Git push / Schedule / Manual dispatch
-2. VALIDATE    Service Registry + Policy Engine checks
-3. BUILD       AAP executes artifact-specific playbook
-4. SCAN        Trivy + Gitleaks + OPA policy validation
-5. REGISTER    Push to registry + Update Service Registry
-6. DEPLOY      GitOps / SCCM / Manual approval gate
+1. TRIGGER     Git push, schedule or manual dispatch
+2. VALIDATE    Registry lookup and build policy
+3. BUILD       Automation runner executes the build
+4. SCAN        Vulnerability and secret scans, then scan policy
+5. REGISTER    Push to the artifact registry, record in the service registry
+6. DEPLOY      Deployment policy, then GitOps or endpoint management
 ```
 
-What changes across artifact types: the build tool (Podman vs Packer vs DISM)
-and deployment method (ArgoCD vs SCCM vs Intune).
+This repository implements the checks in stages 2 and 4, the registry for stage 5, and the policy for stage 6. Triggering, building, scanning and deploying are done by your CI system and are not included.
 
-What stays the same: the control framework.
+## What is here
 
-## Components
-
-| Component | Description |
-|-----------|-------------|
-| Service Registry | FastAPI service — authoritative source for service ownership, SLOs, dependencies |
-| Policy Engine | OPA-based policy evaluation — violations FAIL pipelines, not warnings |
-| Pipeline Validator | Step 2 validation logic — 3 sequential API calls before any build |
-| Onboarding CLI | Walks service teams through the 5 prerequisites |
-| GitLab CI Templates | Reusable 6-stage pipeline templates |
-| OPA Policies | Rego policies for image builds, deployments, and desktop imaging |
-
-## The 5 prerequisites for service teams
-
-Before a team can build images through Orbit:
-
-1. Register service in Service Registry (2 hours)
-2. Declare Service Level Objectives (1-2 days)
-3. Map service dependencies (4 hours)
-4. Enable OpenTelemetry observability (3-5 days)
-5. Migrate to registered GitLab repo with security scanning (1-3 days)
-
-See docs/onboarding/ for the complete guide.
-
-## Artifact types supported
-
-| Artifact | Build tool | Scan | Deploy |
-|----------|-----------|------|--------|
-| Container image | Podman | Trivy + Gitleaks + OPA | ArgoCD / Kubernetes |
-| Linux VM image | Packer | Trivy + OPA | Terraform / vSphere |
-| Windows VM image | Packer | OPA + CIS | Terraform / vSphere |
-| Desktop image | DISM | SCAP + OPA | SCCM / Intune |
+| Component | Where | What it does |
+|-----------|-------|--------------|
+| Service registry | `src/imagegov/registry/api.py` | Owners, tiers, SLOs and images. In-memory; add a database before real use |
+| Build validator | `src/imagegov/validator/` | Decides whether a build may start and whether an image may be registered |
+| Policies | `policies/` | Rego v1 rules for builds, scans, deployments and desktop images, with tests |
+| CLI | `imagegov` | `register`, `status`, `onboard`, `validate` |
 
 ## Quick start
 
 ```bash
-pip install git+https://github.com/brianpelow/orbit-platform
+pip install git+https://github.com/brianpelow/image-governance-pipeline
 
-# Check onboarding status for a service
-orbit onboard status --service retail-banking-api
+# Try it with sample data, no servers needed
+imagegov validate --repo org/api --dockerfile ./Dockerfile --sample
 
-# Validate a service can build
-orbit validate --service SVC-12345 --repo org/retail-banking-api
+# Run the real thing: OPA and the registry in two terminals
+opa run --server policies/
+python -m imagegov.registry.api
 
-# Run policy check against a Dockerfile
-orbit policy check --dockerfile ./Dockerfile --service SVC-12345
+imagegov register --name api --owner team@example.com --repo org/api --tier 1
+imagegov validate --repo org/api --dockerfile ./Dockerfile
 ```
 
-## Architecture
+`validate` exits 1 when a build is blocked. If the registry or OPA cannot be reached, the build is blocked too. See [ADR-006](docs/adr/006-no-decision-is-a-denial.md).
 
-See docs/architecture/ for system context, component diagrams, and data flows.
+## Configuration
 
-## ADRs
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `IMAGEGOV_REGISTRY_URL` | Service registry | `http://localhost:8001` |
+| `IMAGEGOV_POLICY_URL` | OPA server | `http://localhost:8181` |
+| `IMAGEGOV_HOST` | Address the registry binds to | `127.0.0.1` |
+| `IMAGEGOV_SAMPLE` | Set to `1` for sample data | off |
 
-See docs/adr/ for the 5 key architecture decision records.
+The registry has no authentication. Put it behind a proxy that authenticates before you expose it.
+
+## Documentation
+
+- [Architecture](docs/architecture/overview.md)
+- [Decision records](docs/adr/README.md)
+- [Onboarding a service](docs/onboarding/01-register-service.md)
 
 ## Contributing
 
-See CONTRIBUTING.md.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

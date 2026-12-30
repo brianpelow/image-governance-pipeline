@@ -1,27 +1,21 @@
-﻿package deployment
+# Deployment policy: what may reach an environment.
+package deployment
 
-default allow = false
+import rego.v1
 
-production_environments := {"production", "prod"}
+default allow := false
 
-allow {
-  count(deny) == 0
-}
+allow if count(deny) == 0
 
-deny[msg] {
-  input.environment in production_environments
-  not input.image_url
-  msg := "Production deployments require a registered image URL"
-}
+environments := {"dev", "test", "staging", "production"}
 
-deny[msg] {
-  input.environment in production_environments
-  not input.service_id
-  msg := "Production deployments require a registered service ID"
-}
+deny contains "Unknown environment" if not object.get(input, "environment", "") in environments
 
-deny[msg] {
-  input.environment in production_environments
-  contains(input.image_url, ":latest")
-  msg := "Production deployments cannot use :latest tag — use immutable digest or version tag"
+deny contains "A registered service ID is required" if object.get(input, "service_id", "") == ""
+
+deny contains "A registered image URL is required" if object.get(input, "image_url", "") == ""
+
+deny contains "Production deployments must reference an image digest" if {
+	input.environment == "production"
+	not contains(object.get(input, "image_url", ""), "@sha256:")
 }

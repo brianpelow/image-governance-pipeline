@@ -1,43 +1,69 @@
-﻿package image_build
+# Build policy: approved, pinned base images for a registered service.
+package image_build
 
-import future.keywords.in
+import rego.v1
 
-default allow = false
+default allow := false
+
+allow if count(deny) == 0
 
 approved_base_images := {
-  "golden-ubuntu-22.04",
-  "golden-ubuntu-20.04",
-  "golden-rhel-9",
-  "golden-rhel-8",
-  "golden-debian-12",
-  "golden-alpine-3.19"
+	"golden-ubuntu-24.04",
+	"golden-ubuntu-22.04",
+	"golden-rhel-9",
+	"golden-debian-12",
 }
 
-allow {
-  count(deny) == 0
+deny contains "Service ID is required: register the service before building" if {
+	object.get(input, "service_id", "") == ""
 }
 
-deny[msg] {
-  not input.service_id
-  msg := "Service ID is required — register service before building"
+deny contains "Dockerfile has no FROM instruction" if count(from_lines) == 0
+
+deny contains msg if {
+	some image in external_images
+	not base_name(image) in approved_base_images
+	msg := sprintf("Base image '%s' is not in the approved list", [image])
 }
 
-deny[msg] {
-  base := extract_base_image(input.dockerfile)
-  not base in approved_base_images
-  msg := sprintf("Base image %q is not in the approved list", [base])
+deny contains msg if {
+	some image in external_images
+	not is_pinned(image)
+	msg := sprintf("Base image '%s' must use a pinned tag or digest", [image])
 }
 
-deny[msg] {
-  "latest" in input.dockerfile
-  msg := "Image tag :latest is not allowed — use a pinned version tag"
+# Each FROM line as words, with flags such as --platform removed.
+from_lines := [words |
+	some line in split(object.get(input, "dockerfile", ""), "\n")
+	all_words := [w | some w in split(trim_space(line), " "); w != ""]
+	count(all_words) > 1
+	upper(all_words[0]) == "FROM"
+	words := [w | some w in array.slice(all_words, 1, count(all_words)); not startswith(w, "--")]
+]
+
+# Images pulled from a registry. A stage name is local only after it is defined.
+external_images contains words[0] if {
+	some i, words in from_lines
+	not is_earlier_stage(words[0], i)
 }
 
-extract_base_image(dockerfile) = image {
-  lines := split(dockerfile, "\n")
-  from_lines := [l | l := lines[_]; startswith(l, "FROM ")]
-  count(from_lines) > 0
-  parts := split(from_lines[0], " ")
-  image_full := parts[1]
-  image := split(image_full, ":")[0]
-} else = "unknown"
+is_earlier_stage(name, i) if {
+	some j, words in from_lines
+	j < i
+	lower(words[1]) == "as"
+	words[2] == name
+}
+
+last_segment(image) := segment if {
+	parts := split(split(image, "@")[0], "/")
+	segment := parts[count(parts) - 1]
+}
+
+base_name(image) := split(last_segment(image), ":")[0]
+
+is_pinned(image) if contains(image, "@sha256:")
+
+is_pinned(image) if {
+	tag := split(last_segment(image), ":")[1]
+	not tag in {"", "latest"}
+}

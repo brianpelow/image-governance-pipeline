@@ -13,17 +13,18 @@ REPO_ROOT = Path(__file__).parent.parent
 
 
 def run_self_validation() -> None:
-    from orbit.core.config import OrbitConfig
-    from orbit.validator.pipeline import PipelineValidator
+    from imagegov.core.config import PipelineConfig
+    from imagegov.validator.pipeline import PipelineValidator
 
-    config = OrbitConfig()
+    config = PipelineConfig(sample_mode=True)
     validator = PipelineValidator(config)
 
-    test_dockerfile = "FROM golden-ubuntu-22.04:latest\nRUN apt-get update\n"
-    result = validator.validate("brianpelow/orbit-platform", test_dockerfile)
+    test_dockerfile = "FROM golden-ubuntu-24.04:v1.0\nRUN apt-get update\n"
+    result = validator.validate("brianpelow/image-governance-pipeline", test_dockerfile)
 
     report = {
         "generated_at": datetime.now(UTC).isoformat(),
+        "source": "sample",
         "date": date.today().isoformat(),
         "self_validation": {
             "passed": result.can_build,

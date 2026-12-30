@@ -1,4 +1,4 @@
-﻿# ADR-002: Engineering primitives only
+# ADR-002: Engineering primitives only
 
 **Status**: Accepted
 **Date**: 2026-01-20
@@ -7,11 +7,11 @@
 
 Service teams have inconsistent practices: some use spreadsheets to track
 dependencies, some have undocumented SLOs, some store configuration in
-shared drives. Orbit cannot govern what it cannot read programmatically.
+shared drives. The pipeline cannot govern what it cannot read programmatically.
 
 ## Decision
 
-Orbit only accepts version-controlled, schema-validated, API-accessible
+The pipeline only accepts version-controlled, schema-validated, API-accessible
 engineering primitives. Spreadsheets, Word documents, and shared drives
 are not valid inputs. All service metadata must be expressed as code.
 

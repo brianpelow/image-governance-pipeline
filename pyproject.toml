@@ -1,31 +1,28 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "orbit-platform"
+name = "image-governance-pipeline"
 version = "0.1.0"
-description = "Production Services Control Plane — 6-stage image build and deployment governance for regulated financial services"
+description = "Policy-gated image build and deployment pipeline: a service registry, OPA policies and a build validator that fail closed"
 readme = "README.md"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12"
-authors = [{ name = "Brian Pelow", email = "brianpelow@github" }]
+authors = [{ name = "Brian Pelow" }]
 keywords = ["platform-engineering", "control-plane", "policy-engine", "fintech", "image-build", "governance"]
 dependencies = [
     "fastapi>=0.111.0",
     "uvicorn>=0.30.0",
     "httpx>=0.27.0",
     "pydantic>=2.7.0",
-    "anthropic>=0.28.0",
-    "pyyaml>=6.0.1",
     "rich>=13.7.0",
     "typer>=0.12.0",
-    "sqlalchemy>=2.0.30",
-    "python-dateutil>=2.9.0",
 ]
 
 [project.scripts]
-orbit = "orbit.cli.main:app"
+imagegov = "imagegov.cli.main:main"
 
 [project.optional-dependencies]
 dev = [
@@ -38,7 +35,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/orbit"]
+packages = ["src/imagegov"]
 
 [tool.ruff]
 line-length = 100

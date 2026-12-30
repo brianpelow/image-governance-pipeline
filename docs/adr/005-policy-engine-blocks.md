@@ -1,4 +1,4 @@
-﻿# ADR-005: Policy Engine blocks, not warns
+# ADR-005: Policy Engine blocks, not warns
 
 **Status**: Accepted
 **Date**: 2026-02-05
@@ -37,5 +37,5 @@ Harder:
 
 ## Compliance implications
 
-Hard enforcement satisfies SOC 2 CC6.1 and PCI-DSS Requirement 6
-requirements for mandatory security controls.
+Blocking enforcement gives evidence for SOC 2 CC8.1 (change management) and
+PCI DSS v4.0.1 Requirements 6.3 and 6.5. It does not satisfy them on its own.

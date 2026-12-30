@@ -1,19 +1,19 @@
-﻿# Contributing
+# Contributing
 
 ## Development setup
 
 ```bash
-git clone https://github.com/brianpelow/orbit-platform
-cd orbit-platform
-uv sync
+git clone https://github.com/brianpelow/image-governance-pipeline
+cd image-governance-pipeline
+uv sync --all-extras
 uv run pytest
 ```
 
 ## Adding OPA policies
 
 1. Add Rego policy to policies/<domain>/
-2. Add test data to policies/<domain>/testdata/
-3. Test with: opa test policies/<domain>/
+2. Add tests to policies/policies_test.rego
+3. Test with: opa test policies/
 4. Document the policy in docs/adr/ if it represents a significant decision
 
 ## Standards

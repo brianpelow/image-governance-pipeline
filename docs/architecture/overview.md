@@ -1,4 +1,4 @@
-﻿# Orbit Architecture Overview
+# Architecture Overview
 
 ## The 6-stage control flow
 
@@ -27,11 +27,11 @@ DEPLOY
 
 | Component | Responsibility | Technology |
 |-----------|---------------|------------|
-| Service Registry | Service ownership, SLOs, dependencies | FastAPI + PostgreSQL |
+| Service Registry | Service ownership, SLOs, dependencies | FastAPI, in-memory store in this reference |
 | Policy Engine | Rego policy evaluation, build authorization | OPA |
-| Pipeline Validator | Step 2 orchestration, 3-API-call validation | Python |
-| GitLab CI | Pipeline orchestration, audit trail | GitLab |
-| AAP | Build execution (Podman/Packer/DISM) | Ansible |
+| Pipeline Validator | Step 2 orchestration | Python |
+| CI system | Pipeline orchestration, audit trail | Any CI system |
+| Automation runner | Build execution (Podman/Packer/DISM) | For example Ansible |
 | Artifact Registry | Image storage, RBAC, layer deduplication | Harbor/ECR |
 
 ## Artifact type comparison
@@ -41,21 +41,21 @@ DEPLOY
 | Trigger | Git push | Git push | Patch Tuesday |
 | Build tool | Podman | Packer | DISM |
 | Scan | Trivy + Gitleaks | Trivy | SCAP + OPA |
-| Deploy | ArgoCD / K8s | Terraform | SCCM / Intune |
+| Deploy | ArgoCD / K8s | Terraform | Endpoint management |
 
 ## Step 2 (VALIDATE) detail
 
-Three sequential API calls must all succeed:
+Two API calls must succeed, and any failure to get an answer blocks the build:
 
 ```
 1. GET /api/repos/{org}/{repo}     -> FAIL if repo not registered
-2. GET /api/services/{service_id}  -> FAIL if scanning not enabled
-3. POST /v1/data/image_build/allow -> FAIL if policy violations exist
+                                   -> FAIL if scanning is not enabled
+2. POST /v1/data/image_build       -> FAIL if denied, or if no decision comes back
 ```
 
 ## Step 5 (REGISTER) detail
 
 ```
 1. Push image to artifact registry (with layer deduplication)
-2. POST /api/services/{service_id}/images -> record metadata, emit Kafka event
+2. POST /api/services/{service_id}/images -> record metadata
 ```

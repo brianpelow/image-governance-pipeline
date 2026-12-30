@@ -1,4 +1,4 @@
-﻿# Prerequisite 1: Register Service in Service Registry
+# Prerequisite 1: Register Service in Service Registry
 
 **Time required**: 2 hours
 **Validation**: Service ID assigned (format: SVC-XXXXX)
@@ -8,7 +8,7 @@
 ### Option A: CLI
 
 ```bash
-orbit register --name retail-banking-api --owner team@example.com --repo org/retail-banking-api --tier 1
+imagegov register --name retail-banking-api --owner team@example.com --repo org/retail-banking-api --tier 1
 ```
 
 ### Option B: API

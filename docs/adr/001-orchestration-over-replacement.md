@@ -1,18 +1,18 @@
-﻿# ADR-001: Orchestration over replacement
+# ADR-001: Orchestration over replacement
 
 **Status**: Accepted
 **Date**: 2026-01-15
 
 ## Context
 
-The organization has invested significantly in existing tools: ServiceNow for
-change management, Datadog for observability, Ansible Automation Platform for
-execution, and GitLab for source control. Replacing these would require years
-of migration and significant budget.
+Regulated enterprises usually already run tools for change management,
+observability, build execution and source control. Replacing them takes years
+and a large budget. This is a reference design, not a description of any
+specific organization.
 
 ## Decision
 
-Orbit orchestrates existing tools via APIs rather than replacing them.
+The pipeline orchestrates existing tools via APIs rather than replacing them.
 The control plane adds governance, policy enforcement, and audit trails
 on top of the existing tool ecosystem.
 
@@ -30,7 +30,7 @@ Easier:
 - Integration — APIs are well-defined and stable
 
 Harder:
-- Orbit is dependent on the reliability of downstream tool APIs
+- The pipeline is dependent on the reliability of downstream tool APIs
 - Feature limitations are inherited from underlying tools
 
 ## Compliance implications
